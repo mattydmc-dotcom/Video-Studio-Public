@@ -1,0 +1,8 @@
+# Approved visual reference
+User supplied two reference images: first is the logo, second is the approved desktop layout (1536 x 864). Retain subsequently approved Graphite & Crimson palette, not the reference blue. Product name Video Studio.
+
+## Reference geometry (approximate source pixels)
+Header x0 y0 w1536 h69. Main player card x16 y82 w1171 h756. Playlist x1202 y82 w320 h756. Player metadata header y82–137. Video x17 y137 w1170 h558. Transport area y695–838. Timeline center y723, elapsed and duration at opposite ends. Transport center y787. Main circular button center x624 y787 diameter 82; center within player card, not whole window. Previous/next overlays center x86 and x1118, y414, diameter 92. Playlist thumbnails approximately 92x46, rows 62 high. Scale geometry proportionally, preserve square button bounds and video aspect ratio. Use custom vector paths for icons, not Unicode substitutes.
+Logo: rounded square with filled right-pointing triangle on left and separate white open right chevron on right. Recolor triangle Crimson and background graphite/plum. Preserve geometry.
+Transport: volume left, previous file, rewind 10s, stop, circular play, separate pause, forward 10s, next file, cinema/fullscreen/settings right. Additional stop and pause controls requested after reference; fit symmetrically without distorting play.
+Playlist togglable, thumbnails, durations, selected row accent, folder count and details. Header open file/folder, recent, info. Use actual screenshots for approval. Reference contains sample video; do not imply sample content is real playback until tested. No release before visual approval, mpv integration and portable validation.
