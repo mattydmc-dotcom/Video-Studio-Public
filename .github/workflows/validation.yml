@@ -1,0 +1,234 @@
+name: Windows validation - release candidate
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-mpv
+            mingw-w64-ucrt-x86_64-ffmpeg
+      - name: Configure
+        shell: msys2 {0}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVIDEOSTUDIO_QUICK=ON
+      - name: Compile
+        shell: msys2 {0}
+        run: cmake --build build --parallel
+      - name: Capture actual application UI
+        shell: msys2 {0}
+        run: |
+          mkdir -p visual
+          timeout 45s ./build/VideoStudio.exe --capture-ui "$(cygpath -w "$PWD/visual/player.png")"
+          test -s visual/player.png
+      - name: Smoke test Qt Quick startup
+        shell: msys2 {0}
+        run: |
+          export QT_QUICK_BACKEND=software
+          export QT_QUICK_CONTROLS_STYLE=Basic
+          ./build/VideoStudioQuick.exe >quick-startup.log 2>&1 &
+          PID=$!
+          sleep 8
+          cat quick-startup.log
+          kill -0 "$PID"
+          kill "$PID"
+      - name: Test real MP4 playback
+        shell: msys2 {0}
+        run: |
+          ffmpeg -y -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 12 -c:v mpeg4 -c:a aac fixture.mp4
+          export QT_QUICK_BACKEND=software
+          export QT_QUICK_CONTROLS_STYLE=Basic
+          timeout 30s ./build/VideoStudioQuick.exe --test-playback "$(cygpath -w "$PWD/fixture.mp4")"
+      - name: Test folder navigation
+        shell: msys2 {0}
+        run: |
+          mkdir -p navigation-fixture
+          for n in 1 2 10; do cp fixture.mp4 "navigation-fixture/Video $n.mp4"; done
+          touch navigation-fixture/ignore.txt
+          export QT_QUICK_BACKEND=software
+          export QT_QUICK_CONTROLS_STYLE=Basic
+          timeout 30s ./build/VideoStudioQuick.exe --test-navigation "$(cygpath -w "$PWD/navigation-fixture/Video 2.mp4")"
+      - name: Test explicit multi-file playlist
+        shell: msys2 {0}
+        run: |
+          export QT_QUICK_BACKEND=software
+          timeout 30s ./build/VideoStudioQuick.exe --test-multiple "$(cygpath -w "$PWD/navigation-fixture/Video 1.mp4")" "$(cygpath -w "$PWD/navigation-fixture/Video 10.mp4")"
+      - name: Five-minute playback endurance
+        shell: msys2 {0}
+        run: |
+          export QT_QUICK_BACKEND=software
+          timeout 330s ./build/VideoStudioQuick.exe --test-endurance "$(cygpath -w "$PWD/navigation-fixture/Video 1.mp4")"
+      - name: Test real playlist previews
+        shell: msys2 {0}
+        run: |
+          export QT_QUICK_BACKEND=software
+          export QT_QUICK_CONTROLS_STYLE=Basic
+          rm -rf build/cache/thumbnails
+          timeout 45s ./build/VideoStudioQuick.exe --test-preview "$(cygpath -w "$PWD/navigation-fixture/Video 2.mp4")"
+          find build/cache/thumbnails -name '*.jpg' -printf '%f %T@\n' | sort > before.txt
+          timeout 45s ./build/VideoStudioQuick.exe --test-preview "$(cygpath -w "$PWD/navigation-fixture/Video 2.mp4")"
+          find build/cache/thumbnails -name '*.jpg' -printf '%f %T@\n' | sort > after.txt
+          python -c "from pathlib import Path; a=Path('before.txt').read_bytes(); b=Path('after.txt').read_bytes(); assert a==b, 'Thumbnail cache changed on second run'; print('Thumbnail cache reused successfully')"
+      - name: Capture verified Qt Quick player with real playlist
+        shell: msys2 {0}
+        run: |
+          mkdir -p visual-quick screenshot-fixture
+          ffmpeg -y -f lavfi -i testsrc2=size=640x360:rate=25 -t 40 -c:v mpeg4 -q:v 5 screenshot-fixture/Video1.mp4
+          ffmpeg -y -f lavfi -i smptebars=size=640x360:rate=25 -t 45 -c:v mpeg4 -q:v 5 screenshot-fixture/Video2.mp4
+          ffmpeg -y -f lavfi -i testsrc=size=640x360:rate=25 -t 50 -c:v mpeg4 -q:v 5 screenshot-fixture/Video3.mp4
+          export QT_QUICK_BACKEND=software
+          export QT_QUICK_CONTROLS_STYLE=Basic
+          timeout 45s ./build/VideoStudioQuick.exe --capture-ui "$(cygpath -w "$PWD/screenshot-fixture/Video2.mp4")" "$(cygpath -w "$PWD/visual-quick/player.png")"
+          test -s visual-quick/player.png
+      - name: Assemble portable evaluation package
+        shell: msys2 {0}
+        run: |
+          mkdir -p portable
+          cp build/VideoStudioQuick.exe portable/VideoStudio.exe
+          cp /ucrt64/bin/{ffmpeg,ffprobe}.exe portable/
+          python - <<'PY'
+          import pathlib, subprocess, re, shutil
+          root=pathlib.Path('portable')
+          prefix=pathlib.Path(subprocess.check_output(['cygpath','-w','/ucrt64'],text=True).strip())
+          # Include Qt runtime plugins and QML modules; resolve all imported DLLs recursively.
+          for name in ('plugins','qml'):
+              source=next((p for p in (prefix/'share'/'qt6'/name,prefix/'lib'/'qt6'/name,prefix/'lib'/name,prefix/name) if p.is_dir()),None)
+              if source is None: raise RuntimeError(f'Qt directory not found: {name}')
+              print(f'Copying {source}',flush=True)
+              shutil.copytree(source,root/name,dirs_exist_ok=True)
+          (root/'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=plugins\nQmlImports=qml\n',encoding='utf-8')
+          queue=list(root.rglob('*.exe'))+list(root.rglob('*.dll'))
+          seen=set()
+          while queue:
+              p=queue.pop()
+              if p in seen: continue
+              seen.add(p)
+              output=subprocess.check_output(['objdump','-p',str(p)],text=True,errors='replace')
+              for dll in re.findall(r'DLL Name:\s*(\S+)',output):
+                  src=prefix/'bin'/dll
+                  dest=root/dll
+                  if src.is_file() and not dest.exists():
+                      shutil.copy2(src,dest)
+                      queue.append(dest)
+          PY
+          cp packaging/Associazioni.ps1 portable/
+          printf '%s\r\n' '@echo off' 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Associazioni.ps1"' 'if errorlevel 1 pause' > portable/Registra-player.cmd
+          printf '%s\r\n' '@echo off' 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Associazioni.ps1" -Remove' 'if errorlevel 1 pause' > portable/Rimuovi-registrazione.cmd
+          mkdir -p portable/licenses
+          cp -r /ucrt64/share/licenses/. portable/licenses/
+          printf '%s\n' 'Video Studio 1.0.0 - candidato al rilascio' 'Estrarre tutto lo ZIP e avviare VideoStudio.exe. Non spostare il solo eseguibile.' 'La cache delle miniature viene salvata nella cartella del programma.' 'Per associare un formato video: clic destro sul file, Apri con, Scegli un altra app, selezionare VideoStudio.exe e confermare la scelta permanente. Ripetere per ogni formato desiderato.' 'In alternativa, eseguire Registra-player.cmd e scegliere Video Studio nelle impostazioni App predefinite. Se si sposta la cartella, ripetere la registrazione. Prima di rimuovere il programma, scegliere un altro lettore predefinito e avviare Rimuovi-registrazione.cmd.' > portable/LEGGIMI.txt
+      - name: Test relocated portable package without MSYS2 on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'Video Studio portable test'
+          Copy-Item portable $target -Recurse
+          $fixture = (Resolve-Path 'screenshot-fixture/Video2.mp4').Path
+          $capture = Join-Path $env:RUNNER_TEMP 'portable-player.png'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($name in @('QT_PLUGIN_PATH','QML2_IMPORT_PATH','QML_IMPORT_PATH','QT_QUICK_BACKEND','QT_QUICK_CONTROLS_STYLE')) {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+          }
+          $p = Start-Process -FilePath (Join-Path $target 'VideoStudio.exe') -ArgumentList @('--capture-ui', ('"' + $fixture + '"'), ('"' + $capture + '"')) -WorkingDirectory $target -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Portable test timeout' }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $capture)) { throw "Portable test failed: $($p.ExitCode)" }
+      - name: Verify Windows file-open command on relocated portable player
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'Video Studio portable test'
+          $fixture = (Resolve-Path 'navigation-fixture/Video 2.mp4').Path
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process -FilePath (Join-Path $target 'VideoStudio.exe') -ArgumentList @(('"' + $fixture + '"'), '--verify-shell-open') -WorkingDirectory $target -PassThru
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); throw 'File-open timeout' }
+          if ($p.ExitCode -ne 0) { throw "File-open failed: $($p.ExitCode)" }
+      - name: Verify per-user default player registration and cleanup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'Video Studio portable test'
+          $script = Join-Path $target 'Associazioni.ps1'
+          $exe = Join-Path $target 'VideoStudio.exe'
+          try {
+            & $script -NoSettings
+            $cap = Get-ItemProperty 'HKCU:\Software\VideoStudio\Capabilities\FileAssociations'
+            if ($cap.'.mp4' -ne 'VideoStudio.Video' -or $cap.'.mkv' -ne 'VideoStudio.Video') { throw 'Missing associations' }
+            $command = (Get-Item 'HKCU:\Software\Classes\VideoStudio.Video\shell\open\command').GetValue('')
+            if ($command -ne ('"' + $exe + '" "%1"')) { throw 'Incorrect shell command' }
+            if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').'Video Studio' -ne 'Software\VideoStudio\Capabilities') { throw 'Missing registration' }
+          } finally {
+            & $script -Remove -NoSettings
+          }
+          if (Test-Path 'HKCU:\Software\Classes\VideoStudio.Video') { throw 'Cleanup failed' }
+      - name: Verify native icon and offline portable playback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'Video Studio portable test'
+          $exe = Join-Path $target 'VideoStudio.exe'
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if ($null -eq $icon) { throw 'No executable icon' }
+          $icon.ToBitmap().Save((Join-Path $env:RUNNER_TEMP 'native-icon.png'))
+          $icon.Dispose()
+          $fixture = (Resolve-Path 'screenshot-fixture/Video2.mp4').Path
+          $rules = @()
+          try {
+            foreach ($program in @('VideoStudio.exe','ffmpeg.exe','ffprobe.exe')) {
+              $name = "VideoStudio-CI-offline-$program"
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program (Join-Path $target $program) -Action Block -Profile Any | Out-Null
+              $rules += $name
+            }
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            $capture = Join-Path $env:RUNNER_TEMP 'offline-player.png'
+            $p = Start-Process -FilePath $exe -ArgumentList @('--capture-ui', ('"' + $fixture + '"'), ('"' + $capture + '"')) -WorkingDirectory $target -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Offline test timeout' }
+            if ($p.ExitCode -ne 0 -or -not (Test-Path $capture)) { throw "Offline playback failed: $($p.ExitCode)" }
+          } finally {
+            foreach ($name in $rules) { Remove-NetFirewallRule -DisplayName $name }
+          }
+      - name: Prepare versioned release candidate and dependency inventory
+        shell: msys2 {0}
+        run: |
+          pacman -Q > portable/BUILD-PACKAGES.txt
+          mkdir -p license-audit
+          ffmpeg -version > license-audit/ffmpeg-version.txt
+          ffmpeg -L > license-audit/ffmpeg-license.txt
+          pacman -Qi > license-audit/package-metadata.txt
+          python - <<'PY'
+          import pathlib, subprocess
+          root=pathlib.Path('portable')
+          with open('license-audit/binary-owners.txt','w',encoding='utf-8') as out:
+              for p in sorted(root.rglob('*')):
+                  if p.suffix.lower() not in ('.dll','.exe'): continue
+                  candidates=[pathlib.Path('/ucrt64/bin')/p.name, pathlib.Path('/ucrt64/share/qt6')/p.relative_to(root), pathlib.Path('/ucrt64/lib/qt6')/p.relative_to(root)]
+                  source=next((x for x in candidates if x.is_file()),None)
+                  owner=subprocess.run(['pacman','-Qo',str(source)],capture_output=True,text=True).stdout.strip() if source else 'LOCAL OR UNRESOLVED'
+                  print(p.relative_to(root),owner,sep=' | ',file=out)
+          PY
+          cp -r license-audit portable/
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, zipfile
+          root=Path('portable')
+          files=sorted(p for p in root.rglob('*') if p.is_file())
+          assert any(p.is_file() for p in (root/'licenses').rglob('*')), 'Missing license files'
+          (root/'SHA256SUMS.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root).as_posix()}\n' for p in files),encoding='utf-8')
+          (root/'RELEASE-NOTES.txt').write_text('Video Studio 1.0.0 - release candidate\nWindows x64. No installation required.\nWindows 10 and 11 desktop compatibility requires manual validation.\nThird-party license files and build package inventory are included; redistribution compliance review remains pending.\n',encoding='utf-8')
+          out=Path('release')
+          out.mkdir(exist_ok=True)
+          archive=out/'VideoStudio-1.0.0-Portable-Windows-x64-RC.zip'
+          with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(root.rglob('*')):
+                  if p.is_file(): z.write(p,p.relative_to(root))
+          (out/'SHA256.txt').write_text(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name+'\n')
+          PY
