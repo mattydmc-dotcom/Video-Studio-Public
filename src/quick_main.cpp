@@ -5,6 +5,18 @@
 #include <QTimer>
 #include <QDebug>
 #include <QQuickWindow>
+#include <QWindow>
+#include <QSaveFile>
+#include <QFileInfo>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <memory>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "QuickPlayback.h"
 int main(int argc,char **argv){
  QGuiApplication app(argc,argv);
@@ -17,10 +29,64 @@ int main(int argc,char **argv){
  app.setWindowIcon(QIcon(":/assets/logo.svg"));
 #endif
  qmlRegisterType<QuickPlayback>("VideoStudio",1,0,"PlaybackSurface");
+ // The foreign parent must remain alive until the QML window is destroyed.
+ std::unique_ptr<QWindow> suiteParent;
  QQmlApplicationEngine engine;
  engine.load(QUrl("qrc:/prototype/FunctionalPlayer.qml"));
  if(engine.rootObjects().isEmpty())return 1;
- auto args=app.arguments();int test=args.indexOf("--test-playback");
+ auto args=app.arguments();
+ // In suite mode the launcher supplies a native child host and a unique local
+ // session directory. Standalone and all other CLI modes remain unchanged.
+ int suiteArg=args.indexOf("--suite-parent");
+ if(suiteArg>=0){
+#ifdef Q_OS_WIN
+  int stateArg=args.indexOf("--suite-state");
+  if(suiteArg+1>=args.size() || stateArg<0 || stateArg+1>=args.size())return 71;
+  bool ok=false;
+  quintptr hostId=args.at(suiteArg+1).toULongLong(&ok);
+  HWND host=reinterpret_cast<HWND>(hostId);
+  if(!ok||!host||!IsWindow(host))return 72;
+  auto *win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+  if(!win)return 73;
+  suiteParent.reset(QWindow::fromWinId(static_cast<WId>(hostId)));
+  if(!suiteParent)return 74;
+  win->setFlags(Qt::FramelessWindowHint);
+  win->setParent(suiteParent.get());
+  win->show();
+  HWND child=reinterpret_cast<HWND>(win->winId());
+  if(!child || GetParent(child)!=host)return 75;
+  const QString statePath=args.at(stateArg+1);
+  const QString stopPath=statePath+QStringLiteral(".quit");
+  QByteArray lastState;
+  auto update=[&]{
+   if(!IsWindow(host) || QFileInfo::exists(stopPath)){app.quit();return;}
+   RECT rect{};
+   if(GetClientRect(host,&rect)){
+    RECT current{};
+    if(GetClientRect(child,&current) && (current.right!=rect.right || current.bottom!=rect.bottom))
+     SetWindowPos(child,nullptr,0,0,qMax(1,int(rect.right)),qMax(1,int(rect.bottom)),SWP_NOZORDER|SWP_NOACTIVATE);
+   }
+   QJsonObject state{{"pid",qint64(app.applicationPid())},{"hwnd",QString::number(quintptr(child))},
+                     {"light",win->property("light").toBool()},{"fullscreen",win->property("fullMode").toBool()}};
+   QByteArray bytes=QJsonDocument(state).toJson(QJsonDocument::Compact);
+   if(bytes!=lastState){
+    QSaveFile report(statePath);
+    if(report.open(QIODevice::WriteOnly) && report.write(bytes)==bytes.size() && report.commit())lastState=bytes;
+   }
+  };
+  // Explicit initial position; subsequent changes follow the native host.
+  RECT rect{};
+  if(GetClientRect(host,&rect))SetWindowPos(child,nullptr,0,0,qMax(1,int(rect.right)),qMax(1,int(rect.bottom)),SWP_NOZORDER|SWP_NOACTIVATE);
+  QTimer sync;
+  QObject::connect(&sync,&QTimer::timeout,&app,update);
+  sync.start(100);
+  update();
+  return app.exec();
+#else
+  return 76;
+#endif
+ }
+ int test=args.indexOf("--test-playback");
  if(test>=0){
   if(test+1>=args.size())return 2;
   auto *surface=engine.rootObjects().first()->findChild<QuickPlayback*>();
