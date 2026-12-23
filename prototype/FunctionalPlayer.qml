@@ -111,7 +111,9 @@ ApplicationWindow {
   id: menuEntry
   implicitHeight: 34
   implicitWidth: 220
-  contentItem: Text { text: menuEntry.text; color: menuEntry.highlighted ? win.bg : win.ink; opacity: menuEntry.enabled ? 1 : 0.45; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+  width: settingsMenu.availableWidth
+  padding: 0
+  contentItem: Text { text: menuEntry.text; color: menuEntry.highlighted ? win.bg : win.ink; opacity: menuEntry.enabled ? 1 : 0.45; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignLeft; leftPadding: 12; rightPadding: 12; elide: Text.ElideRight }
   background: Rectangle { radius: 4; color: menuEntry.highlighted ? win.silver : "transparent" }
  }
  component BrandMark: Item {
@@ -147,8 +149,8 @@ ApplicationWindow {
    }
    Rectangle { width: 1; height: 32; color: win.line; anchors.verticalCenter: parent.verticalCenter }
    IconButton { kind: "list"; width: 32; height: 32; outlined: true; selected: win.playlistVisible; caption: win.playlistVisible?"Nascondi playlist":"Mostra playlist"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.playlistVisible=!win.playlistVisible }
-   IconButton { kind: "settings"; width: 32; height: 32; outlined: true; caption: "Impostazioni"; anchors.verticalCenter: parent.verticalCenter; onClicked: settingsMenu.open()
-    Menu { id: settingsMenu; padding: 5
+   IconButton { id: settingsButton; kind: "settings"; width: 32; height: 32; outlined: true; caption: "Impostazioni"; anchors.verticalCenter: parent.verticalCenter; onClicked: settingsMenu.open()
+    Menu { id: settingsMenu; parent: settingsButton; width: 236; x: settingsButton.width-width; y: settingsButton.height+6; margins: 8; padding: 5; popupType: Popup.Item
      background: Rectangle { color: win.panel; border.color: win.line; radius: 6 }
      StudioMenuItem { text: "Apri cartella"; onTriggered: folderPicker.open() }
      StudioMenuItem { text: win.light ? "Tema scuro" : "Tema chiaro"; onTriggered: win.light=!win.light }
