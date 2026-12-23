@@ -5,8 +5,8 @@ import VideoStudio 1.0
 ApplicationWindow {
  id: win
  flags: Qt.Window | Qt.FramelessWindowHint
- width: Math.min(1536, Screen.desktopAvailableWidth - 24); height: Math.min(864, Screen.desktopAvailableHeight - 64); visible: true
- minimumWidth: 960; minimumHeight: 540
+ width: Math.min(1536, Screen.desktopAvailableWidth - 24); height: Math.min(864, Screen.desktopAvailableHeight - 64); visible: !fromSuite
+ minimumWidth: fromSuite ? 0 : 960; minimumHeight: fromSuite ? 0 : 540
  title: "AudioStudio — Video Studio"
  color: win.bg
  font.family: "Jost"
@@ -18,7 +18,7 @@ ApplicationWindow {
  palette.text: win.ink
  palette.highlight: win.silver
  palette.highlightedText: win.bg
- property bool light: false
+ property bool light: Qt.application.arguments.indexOf("--suite-light") >= 0
  property color bg: light ? "#EFF1F3" : "#15191C"
  property color panel: light ? "#FFFFFF" : "#20242A"
  property color line: light ? "#D5DADF" : "#363D43"
@@ -27,11 +27,12 @@ ApplicationWindow {
  property color silver: light ? "#5C7189" : "#B0BAC6"
  property color rail: light ? "#BDC5CE" : "#505A65"
  property color activeFill: light ? "#E3E9EF" : "#303A45"
- property bool fromSuite: Qt.application.arguments.indexOf("--from-suite") >= 0
+ property bool fromSuite: Qt.application.arguments.indexOf("--suite-parent") >= 0
  property bool playlistVisible: false
  property bool fullMode: false
  property bool wasMaximized: false
  function toggleFull() {
+  if(fromSuite) { fullMode=!fullMode; if(fullMode) player.revealControls(); return }
   if(fullMode) { fullMode=false; if(wasMaximized) showMaximized(); else showNormal() }
   else { wasMaximized=visibility===Window.Maximized; fullMode=true; player.revealControls(); showFullScreen() }
  }
@@ -123,8 +124,8 @@ ApplicationWindow {
   }
  }
  Rectangle {
-  id: header; visible: !win.fullMode; anchors.top: parent.top; width: parent.width; height: win.fullMode ? 0 : 70; color: win.bg
-  Item { id: titlebar; width: parent.width; height: 24
+  id: header; visible: !win.fullMode; anchors.top: parent.top; width: parent.width; height: win.fullMode ? 0 : (win.fromSuite ? 46 : 70); color: win.bg
+  Item { id: titlebar; width: parent.width; height: win.fromSuite ? 0 : 24; visible: !win.fromSuite
    DragHandler { target: null; onActiveChanged: if(active) win.startSystemMove() }
    TapHandler { onDoubleTapped: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized() }
    Row { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 5
@@ -140,7 +141,7 @@ ApplicationWindow {
    Rectangle { width: 1; height: 30; color: win.line; anchors.verticalCenter: parent.verticalCenter }
    Text { text: "Video Studio"; color: win.muted; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
    Rectangle { width: 1; height: 30; color: win.line; visible: win.fromSuite; anchors.verticalCenter: parent.verticalCenter }
-   IconButton { kind: "home"; width: 32; height: 32; accent: true; visible: win.fromSuite; caption: "Torna alla Home"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.close() }
+   IconButton { kind: "home"; width: 32; height: 32; accent: true; visible: win.fromSuite; caption: "Torna alla Home"; anchors.verticalCenter: parent.verticalCenter; onClicked: Qt.quit() }
   }
   Row { anchors.right: parent.right; anchors.rightMargin: 14; anchors.top: titlebar.bottom; height: 46; spacing: 8
    Button { id: openFile; text: "Apri file"; width: 100; height: 32; anchors.verticalCenter: parent.verticalCenter; onClicked: picker.open()
