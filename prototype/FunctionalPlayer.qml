@@ -107,6 +107,13 @@ ApplicationWindow {
    }
   }
  }
+ component StudioMenuItem: MenuItem {
+  id: menuEntry
+  implicitHeight: 34
+  implicitWidth: 220
+  contentItem: Text { text: menuEntry.text; color: menuEntry.highlighted ? win.bg : win.ink; opacity: menuEntry.enabled ? 1 : 0.45; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+  background: Rectangle { radius: 4; color: menuEntry.highlighted ? win.silver : "transparent" }
+ }
  component BrandMark: Item {
   Canvas { id: brandCanvas; anchors.fill: parent; onWidthChanged: requestPaint(); onHeightChanged: requestPaint()
    Connections { target: win; function onLightChanged() { brandCanvas.requestPaint() } }
@@ -114,45 +121,46 @@ ApplicationWindow {
   }
  }
  Rectangle {
-  id: header; visible: !win.fullMode; anchors.top: parent.top; width: parent.width; height: win.fullMode ? 0 : 94; color: win.bg
-  Item { id: titlebar; width: parent.width; height: 30
+  id: header; visible: !win.fullMode; anchors.top: parent.top; width: parent.width; height: win.fullMode ? 0 : 70; color: win.bg
+  Item { id: titlebar; width: parent.width; height: 24
    DragHandler { target: null; onActiveChanged: if(active) win.startSystemMove() }
    TapHandler { onDoubleTapped: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized() }
    Row { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 5
-    IconButton { kind: "minimize"; width: 40; height: 28; onClicked: win.showMinimized() }
-    IconButton { kind: "maximize"; width: 40; height: 28; onClicked: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized() }
-    IconButton { kind: "close"; width: 40; height: 28; onClicked: win.close() }
+    IconButton { kind: "minimize"; width: 34; height: 24; onClicked: win.showMinimized() }
+    IconButton { kind: "maximize"; width: 34; height: 24; onClicked: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized() }
+    IconButton { kind: "close"; width: 34; height: 24; onClicked: win.close() }
    }
   }
-  Row { x: 25; anchors.top: titlebar.bottom; height: 64; spacing: 18
-   BrandMark { width: 36; height: 36; anchors.verticalCenter: parent.verticalCenter }
+  Row { x: 19; anchors.top: titlebar.bottom; height: 46; spacing: 13
+   BrandMark { width: 25; height: 25; anchors.verticalCenter: parent.verticalCenter }
    Rectangle { width: 1; height: 30; color: win.line; anchors.verticalCenter: parent.verticalCenter }
-   Text { text: "AudioStudio"; color: win.ink; font.pixelSize: 23; anchors.verticalCenter: parent.verticalCenter }
+   Text { text: "AudioStudio"; color: win.ink; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
    Rectangle { width: 1; height: 30; color: win.line; anchors.verticalCenter: parent.verticalCenter }
-   Text { text: "Video Studio"; color: win.ink; font.pixelSize: 19; anchors.verticalCenter: parent.verticalCenter }
+   Text { text: "Video Studio"; color: win.muted; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
    Rectangle { width: 1; height: 30; color: win.line; visible: win.fromSuite; anchors.verticalCenter: parent.verticalCenter }
-   IconButton { kind: "home"; accent: true; visible: win.fromSuite; caption: "Torna alla Home"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.close() }
+   IconButton { kind: "home"; width: 32; height: 32; accent: true; visible: win.fromSuite; caption: "Torna alla Home"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.close() }
   }
-  Row { anchors.right: parent.right; anchors.rightMargin: 16; anchors.top: titlebar.bottom; height: 64; spacing: 12
-   Button { id: openFile; text: "Apri file"; width: 126; height: 40; anchors.verticalCenter: parent.verticalCenter; onClicked: picker.open()
+  Row { anchors.right: parent.right; anchors.rightMargin: 14; anchors.top: titlebar.bottom; height: 46; spacing: 8
+   Button { id: openFile; text: "Apri file"; width: 100; height: 32; anchors.verticalCenter: parent.verticalCenter; onClicked: picker.open()
     background: Rectangle { radius: 7; color: openFile.hovered?win.activeFill:"transparent"; border.color: win.silver }
-    contentItem: Row { spacing: 7; IconButton { kind: "folder"; accent: true; width: 35; height: 36; enabled: false; opacity: 1 } Text { text: openFile.text; color: win.ink; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter } }
+    contentItem: Row { spacing: 4; IconButton { kind: "folder"; accent: true; width: 26; height: 28; enabled: false; opacity: 1 } Text { text: openFile.text; color: win.ink; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter } }
    }
    Rectangle { width: 1; height: 32; color: win.line; anchors.verticalCenter: parent.verticalCenter }
-   IconButton { kind: "list"; outlined: true; selected: win.playlistVisible; caption: win.playlistVisible?"Nascondi playlist":"Mostra playlist"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.playlistVisible=!win.playlistVisible }
-   IconButton { kind: "settings"; outlined: true; caption: "Impostazioni"; anchors.verticalCenter: parent.verticalCenter; onClicked: settingsMenu.open()
-    Menu { id: settingsMenu
-     MenuItem { text: "Apri cartella"; onTriggered: folderPicker.open() }
-     MenuItem { text: win.light ? "Tema scuro" : "Tema chiaro"; onTriggered: win.light=!win.light }
-     MenuItem { text: "Interrompi riproduzione"; enabled: playback.currentIndex>=0; onTriggered: playback.stop() }
-     MenuItem { text: "Informazioni"; onTriggered: infoDialog.open() }
+   IconButton { kind: "list"; width: 32; height: 32; outlined: true; selected: win.playlistVisible; caption: win.playlistVisible?"Nascondi playlist":"Mostra playlist"; anchors.verticalCenter: parent.verticalCenter; onClicked: win.playlistVisible=!win.playlistVisible }
+   IconButton { kind: "settings"; width: 32; height: 32; outlined: true; caption: "Impostazioni"; anchors.verticalCenter: parent.verticalCenter; onClicked: settingsMenu.open()
+    Menu { id: settingsMenu; padding: 5
+     background: Rectangle { color: win.panel; border.color: win.line; radius: 6 }
+     StudioMenuItem { text: "Apri cartella"; onTriggered: folderPicker.open() }
+     StudioMenuItem { text: win.light ? "Tema scuro" : "Tema chiaro"; onTriggered: win.light=!win.light }
+     StudioMenuItem { text: "Interrompi riproduzione"; enabled: playback.currentIndex>=0; onTriggered: playback.stop() }
+     StudioMenuItem { text: "Informazioni"; onTriggered: infoDialog.open() }
     }
    }
   }
   Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.line }
  }
  Rectangle {
-  id: player; anchors.left: parent.left; anchors.leftMargin: 0; anchors.top: header.bottom; anchors.topMargin: win.fullMode ? 0 : 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 0; anchors.right: win.playlistVisible && !win.fullMode ? playlist.left : parent.right; anchors.rightMargin: 0
+  id: player; anchors.left: parent.left; anchors.leftMargin: 0; anchors.top: header.bottom; anchors.topMargin: win.fullMode ? 0 : 6; anchors.bottom: parent.bottom; anchors.bottomMargin: 0; anchors.right: win.playlistVisible && !win.fullMode ? playlist.left : parent.right; anchors.rightMargin: 0
   property bool controlsShown: true
   property point lastPointer: Qt.point(-1,-1)
   function trackPointer(p) { if(p.x !== lastPointer.x || p.y !== lastPointer.y) { lastPointer=p; revealControls() } }
@@ -168,21 +176,25 @@ ApplicationWindow {
    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.topMargin: 0; anchors.bottom: win.fullMode ? parent.bottom : transport.top; color: "#050505"
    PlaybackSurface { id: playback; anchors.fill: parent }
    Column { anchors.centerIn: parent; spacing: 14; visible: playback.currentIndex<0
-    Text { anchors.horizontalCenter: parent.horizontalCenter; color: "#B0BAC6"; font.pixelSize: 20; text: "Nessun video selezionato" }
-    Button { anchors.horizontalCenter: parent.horizontalCenter; text: "Apri file"; onClicked: picker.open() }
+    Text { anchors.horizontalCenter: parent.horizontalCenter; color: "#B0BAC6"; font.pixelSize: 16; text: "Nessun video selezionato" }
+    Button {
+     id: emptyOpen; anchors.horizontalCenter: parent.horizontalCenter; width: 104; height: 32; text: "Apri file"; onClicked: picker.open()
+     background: Rectangle { radius: 5; color: emptyOpen.hovered || emptyOpen.down ? "#B0BAC6" : "#20242A"; border.color: "#B0BAC6" }
+     contentItem: Text { text: emptyOpen.text; color: emptyOpen.hovered || emptyOpen.down ? "#15191C" : "#F1F3F5"; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+    }
    }
    Text { anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; width: parent.width-80; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: "#F1F3F5"; text: playback.error; visible: playback.error.length>0 }
    TapHandler { onDoubleTapped: win.toggleFull() }
-   IconButton { kind: "left"; onClicked: playback.previous(); round: true; overlay: true; opacity: (win.fullMode ? player.controlsShown : video.arrowsShown) ? (hovered ? 1 : 0.58) : 0; enabled: (win.fullMode ? player.controlsShown : video.arrowsShown) && playback.currentIndex > 0; Behavior on opacity { NumberAnimation { duration: 180 } } width: 44; height: width; anchors.left: parent.left; anchors.leftMargin: 24; anchors.verticalCenter: parent.verticalCenter }
-   IconButton { kind: "right"; onClicked: playback.next(); round: true; overlay: true; opacity: (win.fullMode ? player.controlsShown : video.arrowsShown) ? (hovered ? 1 : 0.58) : 0; enabled: (win.fullMode ? player.controlsShown : video.arrowsShown) && playback.currentIndex+1 < playback.files.length; Behavior on opacity { NumberAnimation { duration: 180 } } width: 44; height: width; anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter }
+   IconButton { kind: "left"; onClicked: playback.previous(); round: true; overlay: true; opacity: enabled ? (hovered ? 1 : 0.58) : 0; enabled: (win.fullMode ? player.controlsShown : video.arrowsShown) && playback.currentIndex > 0; Behavior on opacity { NumberAnimation { duration: 180 } } width: 44; height: width; anchors.left: parent.left; anchors.leftMargin: 24; anchors.verticalCenter: parent.verticalCenter }
+   IconButton { kind: "right"; onClicked: playback.next(); round: true; overlay: true; opacity: enabled ? (hovered ? 1 : 0.58) : 0; enabled: (win.fullMode ? player.controlsShown : video.arrowsShown) && playback.currentIndex>=0 && playback.currentIndex+1 < playback.files.length; Behavior on opacity { NumberAnimation { duration: 180 } } width: 44; height: width; anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter }
   }
   Item {
-   id: transport; objectName: "transport"; visible: !win.fullMode || player.controlsShown; anchors.bottom: parent.bottom; width: parent.width; height: player.width<780 ? 98 : 72; z: 5
+   id: transport; objectName: "transport"; visible: !win.fullMode || player.controlsShown; anchors.bottom: parent.bottom; width: parent.width; height: player.width<780 ? 98 : 64; z: 5
    Rectangle { anchors.fill: parent; color: win.bg }
    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: win.line }
    property bool narrow: width<780
    Row {
-    id: mediaProgress; anchors.left: parent.left; anchors.leftMargin: 16; anchors.right: transport.narrow ? parent.right : controls.left; anchors.rightMargin: 12; y: transport.narrow ? 3 : (parent.height-height)/2; height: 36; spacing: 12
+    id: mediaProgress; anchors.left: parent.left; anchors.leftMargin: 16; width: transport.narrow ? parent.width-28 : Math.max(0, Math.min(parent.width*0.52, controls.x-28)); y: transport.narrow ? 3 : (parent.height-height)/2; height: 36; spacing: 12
     Text { width: Math.max(0,Math.min(170,mediaProgress.width*0.29)); text: playback.currentName || "Nessun video"; elide: Text.ElideMiddle; color: win.ink; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
     Rectangle { width: 1; height: 26; color: win.line; anchors.verticalCenter: parent.verticalCenter }
     Text { id: timeText; text: win.timeLabel(playback.position)+" / "+win.timeLabel(playback.duration); color: win.muted; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
@@ -194,7 +206,7 @@ ApplicationWindow {
      handle: Rectangle { x: timeline.visualPosition*(timeline.width-width); y: (timeline.height-height)/2; width: 13; height: 13; radius: 7; color: win.silver }
     }
    }
-   Row { id: controls; anchors.right: audioControls.left; anchors.rightMargin: 14; y: transport.narrow ? 43 : (parent.height-height)/2; height: 52; spacing: 8
+   Row { id: controls; anchors.right: audioControls.left; anchors.rightMargin: 14; y: transport.narrow ? 43 : (parent.height-height)/2; height: 52; spacing: transport.narrow ? 8 : Math.max(8,Math.min(32,(transport.width-840)*0.043));
     Rectangle { width: 1; height: 30; color: win.line; anchors.verticalCenter: parent.verticalCenter }
     IconButton { kind: "prev"; caption: "Video precedente"; onClicked: playback.previous(); enabled: playback.currentIndex>0; anchors.verticalCenter: parent.verticalCenter }
     Column { anchors.verticalCenter: parent.verticalCenter; spacing: 0
