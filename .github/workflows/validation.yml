@@ -232,6 +232,76 @@ jobs:
                   if p.is_file(): z.write(p,p.relative_to(root))
           (out/'SHA256.txt').write_text(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name+'\n')
           PY
+      - name: Verify native AudioStudio host embedding
+        shell: pwsh
+        run: |
+          @'
+          import ctypes as c
+          from ctypes import wintypes as w
+          import json, pathlib, subprocess, tempfile, time
+          u=c.WinDLL("user32",use_last_error=True)
+          try:
+              u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
+          except AttributeError:
+              pass
+          u.CreateWindowExW.argtypes=[w.DWORD,w.LPCWSTR,w.LPCWSTR,w.DWORD,c.c_int,c.c_int,c.c_int,c.c_int,w.HWND,w.HMENU,w.HINSTANCE,c.c_void_p]
+          u.CreateWindowExW.restype=w.HWND
+          u.GetParent.argtypes=[w.HWND];u.GetParent.restype=w.HWND
+          u.GetWindowThreadProcessId.argtypes=[w.HWND,c.POINTER(w.DWORD)];u.GetWindowThreadProcessId.restype=w.DWORD
+          u.GetClientRect.argtypes=[w.HWND,c.POINTER(w.RECT)];u.GetClientRect.restype=w.BOOL
+          u.GetWindowLongW.argtypes=[w.HWND,c.c_int];u.GetWindowLongW.restype=w.LONG
+          u.SetWindowPos.argtypes=[w.HWND,w.HWND,c.c_int,c.c_int,c.c_int,c.c_int,w.UINT]
+          u.DestroyWindow.argtypes=[w.HWND]
+          u.PeekMessageW.argtypes=[c.POINTER(w.MSG),w.HWND,w.UINT,w.UINT,w.UINT]
+          u.TranslateMessage.argtypes=[c.POINTER(w.MSG)]
+          u.DispatchMessageW.argtypes=[c.POINTER(w.MSG)]
+          def pump():
+              m=w.MSG()
+              while u.PeekMessageW(c.byref(m),None,0,0,1):
+                  u.TranslateMessage(c.byref(m));u.DispatchMessageW(c.byref(m))
+          def size(h):
+              r=w.RECT()
+              assert u.GetClientRect(h,c.byref(r))
+              return r.right-r.left,r.bottom-r.top
+          host=u.CreateWindowExW(0,"STATIC","AudioStudio CI host",0x10CF0000,40,40,1000,620,None,None,None,None)
+          assert host, c.get_last_error()
+          try:
+              with tempfile.TemporaryDirectory() as tmp:
+                  state=pathlib.Path(tmp)/"state.json"
+                  exe=pathlib.Path("portable/VideoStudio.exe").resolve()
+                  proc=subprocess.Popen([str(exe),"--suite-parent",str(host),"--suite-state",str(state),"--suite-light"],cwd=str(exe.parent))
+                  try:
+                      deadline=time.monotonic()+20
+                      while not state.exists() and time.monotonic()<deadline:
+                          pump()
+                          assert proc.poll() is None, proc.returncode
+                          time.sleep(.1)
+                      report=json.loads(state.read_text())
+                      child=int(report["hwnd"])
+                      pid=w.DWORD()
+                      u.GetWindowThreadProcessId(child,c.byref(pid))
+                      assert report["pid"]==proc.pid==pid.value
+                      assert u.GetParent(child)==host
+                      assert u.GetWindowLongW(child,-16)&0x40000000, "Expected WS_CHILD"
+                      assert report["light"] is True and report["fullscreen"] is False
+                      u.SetWindowPos(host,None,0,0,860,560,0x0016)
+                      deadline=time.monotonic()+5
+                      while size(host)!=size(child) and time.monotonic()<deadline:
+                          pump();time.sleep(.1)
+                      assert size(host)==size(child), (size(host),size(child))
+                      pathlib.Path(str(state)+".quit").touch()
+                      deadline=time.monotonic()+5
+                      while proc.poll() is None and time.monotonic()<deadline:
+                          pump();time.sleep(.1)
+                      assert proc.poll()==0, proc.poll()
+                      print("Native child, theme, resize and clean shutdown validated.")
+                  finally:
+                      if proc.poll() is None:
+                          proc.terminate();proc.wait(timeout=10)
+          finally:
+              u.DestroyWindow(host)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'AudioStudio native host test failed' }
       - name: Export AudioStudio executable for personal evaluation
         uses: actions/upload-artifact@v4
         with:
